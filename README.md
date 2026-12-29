@@ -147,3 +147,9 @@ healthwatch run  --config checks.json --db /data/healthwatch.db --interval 30 --
 ## License
 
 MIT
+
+## Interview question
+
+**The monitor alerts once per state change, not on every failed check. What does that buy you, and what does it cost?**
+
+It buys an alert stream a human will still read: a check down for an hour sends one webhook instead of sixty. The cost is that nobody is reminded while something stays down, and a single lost webhook is lost - so a real deployment needs a repeat or escalation rule on top, which this project deliberately does not have.
