@@ -1,0 +1,149 @@
+# healthwatch
+
+**A small uptime monitor you can actually read.**
+
+It probes a list of HTTP endpoints on an interval, records every result in SQLite, exposes the current state as Prometheus metrics, and posts a webhook exactly once when a check goes down and once when it comes back.
+
+Python 3.10+, standard library only, one process, one SQLite file.
+
+[![ci](https://github.com/YoussefAxiom/healthwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/YoussefAxiom/healthwatch/actions/workflows/ci.yml)
+
+## What it does
+
+- **Checks** an endpoint for an expected status code and, optionally, a substring in the body, with a timeout and a retry count. A check is only down after every attempt fails.
+- **Records** every result (status, latency, attempts, error) in SQLite, so "was it down last night?" has an answer instead of a memory.
+- **Alerts once per state change.** A check that stays down for an hour sends one webhook, not sixty. The payload says `down` or `recovered`, with the status, latency, attempts and the error.
+- **Exposes Prometheus metrics** at `/metrics` (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`) with correct `# HELP`/`# TYPE` lines and escaped labels.
+- **Serves `/health` and `/status`** so the monitor itself can be monitored.
+
+## Run it
+
+```bash
+python -m pip install -e .
+cp checks.example.json checks.json     # edit the endpoints
+healthwatch once --config checks.json --db healthwatch.db      # one round, exit 1 if anything is down
+healthwatch run  --config checks.json --db /data/healthwatch.db --interval 30 --port 9090
+```
+
+Docker:
+
+```bash
+docker build -t healthwatch .
+docker run -p 9090:9090 -v "$PWD/checks.json:/app/checks.json:ro" -v hw:/data healthwatch
+```
+
+## Config
+
+```json
+{
+  "checks": [
+    {
+      "name": "shortlink-api",
+      "url": "https://shortlink-api-hv4c.onrender.com/health",
+      "expect_status": 200,
+      "expect_body": "\"status\":\"ok\"",
+      "timeout_seconds": 10,
+      "retries": 2,
+      "retry_delay_seconds": 0.5
+    }
+  ]
+}
+```
+
+Only `name` and `url` are required.
+
+## A real run
+
+`healthwatch once` against the two endpoints in `checks.example.json` (the deployed shortener and my GitHub profile):
+
+```
+$ healthwatch once --config checks.example.json --db /tmp/hw.db
+[
+  {
+    "name": "shortlink-api",
+    "url": "https://shortlink-api-hv4c.onrender.com/health",
+    "ok": true,
+    "status_code": 200,
+    "latency_ms": 193.0,
+    "attempts": 1,
+    "error": null
+  },
+  {
+    "name": "github",
+    "url": "https://github.com/YoussefAxiom",
+    "ok": true,
+    "status_code": 200,
+    "latency_ms": 499.7,
+    "attempts": 1,
+    "error": null
+  }
+]
+$ echo $?
+0
+```
+
+The Prometheus output for a check that is down looks like this:
+
+```
+# HELP healthwatch_up 1 when the last check passed, 0 otherwise
+# TYPE healthwatch_up gauge
+healthwatch_up{name="api",url="http://x/health"} 0
+# HELP healthwatch_latency_milliseconds Latency of the last check
+# TYPE healthwatch_latency_milliseconds gauge
+healthwatch_latency_milliseconds{name="api",url="http://x/health"} 12.5
+healthwatch_checks_total{name="api"} 10
+healthwatch_checks_failed_total{name="api"} 1
+```
+
+## Design notes
+
+- **One alert per transition, not per check.** The store compares the new verdict with the previous one for that check; `changed` is true only on an actual flip. The alert payload carries `state_since` so the receiver knows how long the state has held.
+- **Retries before declaring down.** A single timeout is usually a network hiccup; the default is two retries with a short delay, and the reported `attempts` makes the difference visible.
+- **Latency measured with `time.perf_counter()`**, not wall-clock time, so a clock adjustment does not produce a negative latency.
+- **No secrets in the log.** Webhook failures print one line saying delivery failed, never the URL's query string or a token.
+- **Retention.** `--retention-days` (default 30) deletes old rows at startup.
+- **The container runs as uid 10001** and keeps its database on a volume at `/data`.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v    # 15 tests
+```
+
+Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format and label escaping, alert payload shape, a webhook actually receiving the POST, and the CLI exit codes. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
+
+## License
+
+MIT
+
+---
+
+## بالعربي
+
+**مراقب تشغيل صغير وواضح.**
+
+بيفحص قائمة روابط HTTP كل فترة، بيسجّل كل نتيجة في SQLite، بيطلع الحالة الحالية كـPrometheus metrics، وبيبعت webhook مرة واحدة بس لما الفحص يقع ومرة لما يرجع.
+
+**المميزات**
+
+- فحص الحالة المتوقعة + نص مطلوب في الـbody، مع timeout وعدد محاولات — والفحص ميتحسبش "واقع" غير لما كل المحاولات تفشل.
+- تنبيه واحد لكل تغيّر حالة (مش كل فحص)، والـpayload فيه الحالة والزمن والمحاولات والخطأ.
+- مقاييس Prometheus جاهزة (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`) بأسطر TYPE/HELP صحيحة وتغطية للـlabels.
+- `/health` و`/status` عشان تراقب المراقب نفسه.
+- صورة Docker بحساب غير root، وسياسة احتفاظ (`--retention-days`) بتحذف القديم عند التشغيل.
+
+**التشغيل**
+
+```bash
+python -m pip install -e .
+healthwatch once --config checks.json --db healthwatch.db
+healthwatch run  --config checks.json --db /data/healthwatch.db --interval 30 --port 9090
+```
+
+**مثال حقيقي:** على الـAPI المنشور وبروفايل GitHub — الاتنين `ok: true`، الأول 193ms والتاني 500ms، والكود الخارج `0`.
+
+**الاختبارات:** ١٥ اختبار كلهم على سيرفر محلي مؤقت (مفيش إنترنت): حالات النجاح والفشل، الـretries، الانتقالات، حساب الـuptime، صيغة Prometheus، والـwebhook بيستقبل فعليًا.
+
+## License
+
+MIT
