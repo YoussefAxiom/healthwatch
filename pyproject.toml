@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "healthwatch"
+version = "1.0.0"
+description = "A small uptime monitor with Prometheus metrics and webhook alerts"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Youssef Ahmed" }]
+dependencies = []
+
+[project.scripts]
+healthwatch = "healthwatch.cli:main"
+
+[tool.setuptools]
+packages = ["healthwatch"]

@@ -1,0 +1,19 @@
+{
+  "checks": [
+    {
+      "name": "shortlink-api",
+      "url": "https://shortlink-api-hv4c.onrender.com/health",
+      "expect_status": 200,
+      "expect_body": "\"status\":\"ok\"",
+      "timeout_seconds": 10,
+      "retries": 2
+    },
+    {
+      "name": "github",
+      "url": "https://github.com/YoussefAxiom",
+      "expect_status": 200,
+      "timeout_seconds": 5,
+      "retries": 1
+    }
+  ]
+}
