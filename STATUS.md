@@ -14,5 +14,5 @@
 | --- | --- | --- |
 | Uploaded | done | this repository |
 | Explained | done | the README explains the retry rule, the alert-once rule and the metric set |
-| Practiced | done | built, tested, containerised and pointed at a live service |
-| Mastered | **not claimed** | would need running it through a real outage and checking the alert arrived once and the history matched |
+| Practiced | **not recorded** | the rule is that this level needs Youssef to have solved an exercise himself; nothing stored here is evidence of that |
+| Mastered | **not recorded** | needs evidence beyond the level above, and the cell stays empty without it |
