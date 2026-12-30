@@ -107,10 +107,10 @@ healthwatch_checks_failed_total{name="api"} 1
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v    # 15 tests
+python -m unittest discover -s tests -v    # 19 tests
 ```
 
-Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format and label escaping, alert payload shape, a webhook actually receiving the POST, and the CLI exit codes. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
+Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format and label escaping, alert payload shape, a webhook actually receiving the POST, the CLI exit codes, and a target or webhook that is not an http(s) address being refused before anything is opened. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
 
 ## License
 
