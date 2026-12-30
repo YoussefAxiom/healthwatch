@@ -8,6 +8,17 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlparse
+
+ALLOWED_SCHEMES = {"http", "https"}
+
+
+def checked_url(value: str, field: str = "url") -> str:
+    """Only http(s): urllib would happily open file:// and report a local file as up."""
+    parsed = urlparse(value)
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES or not parsed.netloc:
+        raise ValueError(f"{field} must be an http:// or https:// address")
+    return value
 
 
 @dataclass(frozen=True)
@@ -27,7 +38,7 @@ class CheckConfig:
             raise ValueError("each check needs a name and a url")
         return cls(
             name=str(data["name"]),
-            url=str(data["url"]),
+            url=checked_url(str(data["url"])),
             method=str(data.get("method", "GET")).upper(),
             expect_status=int(data.get("expect_status", 200)),
             expect_body=data.get("expect_body"),

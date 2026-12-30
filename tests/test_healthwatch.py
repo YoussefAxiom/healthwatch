@@ -92,6 +92,28 @@ class CheckTests(unittest.TestCase):
         self.assertIsNone(result.status_code)
 
 
+class TargetSchemeTests(unittest.TestCase):
+    """A check target must be a network address, never a local file."""
+
+    def test_file_url_is_refused(self):
+        with self.assertRaises(ValueError):
+            CheckConfig.from_dict({"name": "local", "url": "file:///etc/passwd"})
+
+    def test_scheme_without_host_is_refused(self):
+        with self.assertRaises(ValueError):
+            CheckConfig.from_dict({"name": "nohost", "url": "https://"})
+
+    def test_http_and_https_are_accepted(self):
+        self.assertEqual(CheckConfig.from_dict({"name": "a", "url": "http://127.0.0.1:9/x"}).url,
+                         "http://127.0.0.1:9/x")
+        self.assertEqual(CheckConfig.from_dict({"name": "b", "url": "https://example.com"}).url,
+                         "https://example.com")
+
+    def test_webhook_url_is_held_to_the_same_rule(self):
+        with self.assertRaises(ValueError):
+            AlertConfig.from_dict({"webhook_url": "file:///tmp/hook"})
+
+
 class StoreTests(unittest.TestCase):
     def test_state_change_is_detected_once(self):
         store = Store(":memory:")

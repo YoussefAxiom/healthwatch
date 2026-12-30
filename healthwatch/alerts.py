@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from .checks import CheckResult
+from .checks import CheckResult, checked_url
 
 
 @dataclass(frozen=True)
@@ -19,8 +19,9 @@ class AlertConfig:
     @classmethod
     def from_dict(cls, data: dict | None) -> "AlertConfig":
         data = data or {}
+        hook = data.get("webhook_url")
         return cls(
-            webhook_url=data.get("webhook_url"),
+            webhook_url=checked_url(str(hook), "webhook_url") if hook else None,
             timeout_seconds=float(data.get("timeout_seconds", 5.0)),
             retries=int(data.get("retries", 1)),
         )
