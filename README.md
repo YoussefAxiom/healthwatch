@@ -50,7 +50,16 @@ healthwatch_up{name="mongo-catalog",url="https://mongo-catalog.onrender.com/heal
 
 `/status` shows the latest result per check.
 
-What it does not do, on this instance: the SQLite history lives in `/tmp` on an ephemeral disk, so history resets on every redeploy or wake, and a free instance that has gone to sleep is not checking anything. Treat it as a demonstration of the monitor, not a monitor to rely on.
+What it does not do, on this instance: the SQLite history lives in `/tmp` on an ephemeral disk, so
+history resets on every redeploy or wake. A free instance also sleeps after about 15 minutes without
+traffic, and while it sleeps nothing is checked - every service behind it sleeps too. That is why the
+chain is kept awake from outside: this instance probes the five endpoints above every 60 seconds, and
+the scheduled job in `.github/workflows/keepalive.yml` pings `/health` here every 5 minutes.
+
+That job is a ping, not monitoring, and it is temporary: GitHub delays scheduled runs under load
+(usually minutes, sometimes more), disables schedules after 60 days without repository activity, and
+a failed ping only leaves a warning on the run. A dedicated uptime monitor with real alerts will
+replace it. If healthwatch itself is asleep, redeploy it to bring the chain back.
 
 ```json
 {
