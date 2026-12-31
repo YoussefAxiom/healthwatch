@@ -34,6 +34,24 @@ docker run -p 9090:9090 -v "$PWD/checks.json:/app/checks.json:ro" -v hw:/data he
 
 ## Config
 
+## Live instance
+
+<https://healthwatch-bc18.onrender.com> - Python web service on Render's free plan, Oregon, started with `run --interval 60`. It monitors five endpoints: shortlink-api, mongo-catalog, shopdesk-api, ticket-triage-api and my GitHub profile. Checked on 31 Dec 2026:
+
+```
+$ curl -s https://healthwatch-bc18.onrender.com/health
+{"status":"ok"}
+$ curl -s https://healthwatch-bc18.onrender.com/metrics | head -4
+# HELP healthwatch_up 1 when the last check passed, 0 otherwise
+# TYPE healthwatch_up gauge
+healthwatch_up{name="shortlink-api",url="https://shortlink-api-hv4c.onrender.com/health"} 1
+healthwatch_up{name="mongo-catalog",url="https://mongo-catalog.onrender.com/health"} 1
+```
+
+`/status` shows the latest result per check.
+
+What it does not do, on this instance: the SQLite history lives in `/tmp` on an ephemeral disk, so history resets on every redeploy or wake, and a free instance that has gone to sleep is not checking anything. Treat it as a demonstration of the monitor, not a monitor to rely on.
+
 ```json
 {
   "checks": [
