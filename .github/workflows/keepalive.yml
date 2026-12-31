@@ -1,0 +1,35 @@
+name: keepalive
+
+# A ping, not monitoring.
+#
+# Render's free plan sleeps an instance after about 15 minutes without traffic,
+# and the first request after that can hang rather than merely be slow. This
+# workflow keeps healthwatch awake; healthwatch itself probes the other services
+# every 60 seconds, so the whole chain stays up while this runs.
+#
+# A request that does not return 200 leaves a warning but does not fail the run:
+# alerting belongs to a real uptime monitor, not to this job.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping healthwatch /health
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 https://healthwatch-bc18.onrender.com/health || echo 000)
+          echo "GET https://healthwatch-bc18.onrender.com/health -> $code"
+          if [ "$code" != "200" ]; then
+            echo "::warning::healthwatch answered $code instead of 200. This workflow is a keep-alive ping, not a monitor, so the run still succeeds."
+          fi
