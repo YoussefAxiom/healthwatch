@@ -50,16 +50,7 @@ healthwatch_up{name="mongo-catalog",url="https://mongo-catalog.onrender.com/heal
 
 `/status` shows the latest result per check.
 
-What it does not do, on this instance: the SQLite history lives in `/tmp` on an ephemeral disk, so
-history resets on every redeploy or wake. A free instance also sleeps after about 15 minutes without
-traffic, and while it sleeps nothing is checked - every service behind it sleeps too. That is why the
-chain is kept awake from outside: this instance probes the five endpoints above every 60 seconds, and
-the scheduled job in `.github/workflows/keepalive.yml` pings `/health` here every 5 minutes.
-
-That job is a ping, not monitoring, and it is temporary: GitHub delays scheduled runs under load
-(usually minutes, sometimes more), disables schedules after 60 days without repository activity, and
-a failed ping only leaves a warning on the run. A dedicated uptime monitor with real alerts will
-replace it. If healthwatch itself is asleep, redeploy it to bring the chain back.
+What it does not do, on this instance: the SQLite history lives in `/tmp` on an ephemeral disk, so history resets on every redeploy or wake, and a free instance that has gone to sleep is not checking anything. Treat it as a demonstration of the monitor, not a monitor to rely on.
 
 ```json
 {
@@ -145,7 +136,7 @@ a dashboard lie.
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v    # 19 tests
+python -m unittest discover -s tests -v    # 23 tests
 ```
 
 Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format, metric types and label escaping, liveness staying `200` while a monitored site is down, readiness flipping to `503` (before the first round too), alert payload shape, a webhook actually receiving the POST, the CLI exit codes, and a target or webhook that is not an http(s) address being refused before anything is opened. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
