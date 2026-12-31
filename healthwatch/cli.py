@@ -25,6 +25,8 @@ class Monitor:
         self.latest: dict[str, CheckResult] = {}
         self.lock = threading.Lock()
         self.uptime: dict[str, tuple[int, int]] = {}
+        # Monotonic per-process count: a real counter, unlike the 24h uptime window.
+        self.processed: dict[str, int] = {}
 
     def run_once(self) -> list[CheckResult]:
         results: list[CheckResult] = []
@@ -44,6 +46,7 @@ class Monitor:
             for result in results:
                 self.latest[result.name] = result
                 self.uptime[result.name] = self.store.uptime(result.name, time.time() - 86400)
+                self.processed[result.name] = self.processed.get(result.name, 0) + 1
         return results
 
     def snapshot(self) -> list[CheckResult]:
@@ -53,6 +56,10 @@ class Monitor:
     def uptime_snapshot(self) -> dict[str, tuple[int, int]]:
         with self.lock:
             return dict(self.uptime)
+
+    def processed_snapshot(self) -> dict[str, int]:
+        with self.lock:
+            return dict(self.processed)
 
 
 def make_handler(monitor: Monitor):
@@ -69,21 +76,35 @@ def make_handler(monitor: Monitor):
 
         def do_GET(self) -> None:  # noqa: N802 - http.server API
             if self.path.startswith("/metrics"):
-                body = metrics.render(monitor.snapshot(), monitor.uptime_snapshot()).encode()
+                body = metrics.render(monitor.snapshot(), monitor.uptime_snapshot(),
+                                      monitor.processed_snapshot()).encode()
                 self._send(200, body, metrics.CONTENT_TYPE)
+                return
+            if self.path.startswith("/ready"):
+                # Readiness is about the work, so it is the endpoint that reports 503.
+                results = monitor.snapshot()
+                down = [r.name for r in results if not r.ok]
+                ready = bool(results) and not down
+                payload = {"ready": ready, "down": down, "checks": len(results)}
+                self._send(200 if ready else 503, json.dumps(payload).encode(), "application/json")
                 return
             if self.path.startswith("/status"):
                 results = monitor.snapshot()
+                down = [r.name for r in results if not r.ok]
                 payload = {
                     "checks": [r.as_dict() for r in results],
-                    "all_ok": all(r.ok for r in results) if results else False,
+                    "all_ok": bool(results) and not down,
+                    "ready": bool(results) and not down,
+                    "down": down,
                 }
                 self._send(200, json.dumps(payload, indent=2).encode(), "application/json")
                 return
             if self.path.startswith("/health"):
-                healthy = bool(monitor.snapshot()) and all(r.ok for r in monitor.snapshot())
-                self._send(200 if healthy else 503, b'{"status":"ok"}' if healthy else b'{"status":"down"}',
-                           "application/json")
+                # Liveness only: the process is up and serving HTTP. It deliberately
+                # does not look at the monitored sites, because a monitor that reports
+                # itself unhealthy when a target is down gets restarted exactly when
+                # its history and alerting matter most.
+                self._send(200, b'{"status":"alive"}', "application/json")
                 return
             self._send(404, b'{"detail":"not found"}', "application/json")
 
@@ -130,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=loop, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(monitor))
     print(f"healthwatch listening on http://{args.host}:{args.port} "
-          f"(/health, /status, /metrics)", flush=True)
+          f"(/health liveness, /ready readiness, /status detail, /metrics)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

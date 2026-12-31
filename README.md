@@ -13,8 +13,8 @@ Python 3.10+, standard library only, one process, one SQLite file.
 - **Checks** an endpoint for an expected status code and, optionally, a substring in the body, with a timeout and a retry count. A check is only down after every attempt fails.
 - **Records** every result (status, latency, attempts, error) in SQLite, so "was it down last night?" has an answer instead of a memory.
 - **Alerts once per state change.** A check that stays down for an hour sends one webhook, not sixty. The payload says `down` or `recovered`, with the status, latency, attempts and the error.
-- **Exposes Prometheus metrics** at `/metrics` (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`) with correct `# HELP`/`# TYPE` lines and escaped labels.
-- **Serves `/health` and `/status`** so the monitor itself can be monitored.
+- **Exposes Prometheus metrics** at `/metrics` (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`, `healthwatch_checks_processed_total`) with correct `# HELP`/`# TYPE` lines and escaped labels. The two 24-hour totals are **gauges** because a rolling window goes up and down; the monotonic per-process count is the counter.
+- **Separates liveness from readiness.** `/health` answers `200` as long as the process is serving, so the container's healthcheck never fails because a *monitored site* is down. `/ready` answers `503` with the list of down checks, `/status` returns the full per-check report, and `/metrics` carries the same numbers to Prometheus.
 
 ## Run it
 
@@ -91,9 +91,20 @@ healthwatch_up{name="api",url="http://x/health"} 0
 # HELP healthwatch_latency_milliseconds Latency of the last check
 # TYPE healthwatch_latency_milliseconds gauge
 healthwatch_latency_milliseconds{name="api",url="http://x/health"} 12.5
+# HELP healthwatch_checks_total Checks recorded in the last 24 hours (window, not a counter)
+# TYPE healthwatch_checks_total gauge
 healthwatch_checks_total{name="api"} 10
+# HELP healthwatch_checks_failed_total Failed checks in the last 24 hours (window, not a counter)
+# TYPE healthwatch_checks_failed_total gauge
 healthwatch_checks_failed_total{name="api"} 1
+# HELP healthwatch_checks_processed_total Checks recorded since this process started
+# TYPE healthwatch_checks_processed_total counter
+healthwatch_checks_processed_total{name="api"} 10
 ```
+
+`rate()` and `increase()` only work on the last one. The 24-hour totals move in both directions by
+design, so they are exported as gauges; a counter that decreases would make every rate calculation on
+a dashboard lie.
 
 ## Design notes
 
@@ -110,7 +121,7 @@ healthwatch_checks_failed_total{name="api"} 1
 python -m unittest discover -s tests -v    # 19 tests
 ```
 
-Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format and label escaping, alert payload shape, a webhook actually receiving the POST, the CLI exit codes, and a target or webhook that is not an http(s) address being refused before anything is opened. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
+Every test runs against a throwaway local HTTP server: healthy endpoint, wrong status, missing body substring, retry counting, unreachable host, state transitions (first result is not a "change", a repeat is not either), uptime maths, retention purge, Prometheus format, metric types and label escaping, liveness staying `200` while a monitored site is down, readiness flipping to `503` (before the first round too), alert payload shape, a webhook actually receiving the POST, the CLI exit codes, and a target or webhook that is not an http(s) address being refused before anything is opened. CI runs the suite on Python 3.10 and 3.12, then builds the Docker image and waits for `/metrics` to answer.
 
 ## License
 
@@ -128,8 +139,8 @@ MIT
 
 - فحص الحالة المتوقعة + نص مطلوب في الـbody، مع timeout وعدد محاولات — والفحص ميتحسبش "واقع" غير لما كل المحاولات تفشل.
 - تنبيه واحد لكل تغيّر حالة (مش كل فحص)، والـpayload فيه الحالة والزمن والمحاولات والخطأ.
-- مقاييس Prometheus جاهزة (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`) بأسطر TYPE/HELP صحيحة وتغطية للـlabels.
-- `/health` و`/status` عشان تراقب المراقب نفسه.
+- مقاييس Prometheus جاهزة (`healthwatch_up`, `healthwatch_latency_milliseconds`, `healthwatch_checks_total`, `healthwatch_checks_failed_total`, `healthwatch_checks_processed_total`) بأسطر TYPE/HELP صحيحة وتغطية للـlabels. العدّادات ذات نافذة ٢٤ ساعة معرّفة **gauge** (نافذة متحركة بتزيد وتنقص، فمش counter)، والعدّاد الحقيقي هو `healthwatch_checks_processed_total`.
+- **liveness منفصل عن readiness:** `/health` بيرجع 200 طول ما العملية شغالة (فالـHEALTHCHECK مش هيفشل لمجرد إن موقع مراقب واقع)، و`/ready` بيرجع 503 مع قائمة المواقع الواقعة، و`/status` تقرير كامل، و`/metrics` نفس الأرقام لـPrometheus.
 - صورة Docker بحساب غير root، وسياسة احتفاظ (`--retention-days`) بتحذف القديم عند التشغيل.
 
 **التشغيل**
